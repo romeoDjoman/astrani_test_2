@@ -1,0 +1,6 @@
+{
+  "name": "ASTRANI",
+  "description": "Maison de souliers, maroquinerie et accessoires haut de gamme — née à Abidjan, pensée pour Paris et l'Europe. E-commerce international B2C, vente assistée WhatsApp et pilotage commercial.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
