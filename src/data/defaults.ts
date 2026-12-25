@@ -12,7 +12,9 @@ import {
 import { INITIAL_PRODUCTS } from './catalog';
 import { DEFAULT_WHATSAPP_NUMBER, DEFAULT_WHATSAPP_TEMPLATE, FX_RATES } from '../utils/format';
 
-export const BRAND_LOGO_DARK = '/src/assets/brand/astrani-logo-dark.svg';
+export const BRAND_LOGO_OFFICIAL = '/assets/aistudio/Logo_fond_blanc_da1cbaa7.png';
+export const BRAND_FAVICON = '/assets/aistudio/ASTRANI_favicon_f5743b9e.png';
+export const BRAND_LOGO_DARK = BRAND_LOGO_OFFICIAL;
 export const BRAND_LOGO_WHITE = '/src/assets/brand/astrani-logo-white.svg';
 export const BRAND_LOGO_GOLD = '/src/assets/brand/astrani-logo-gold.svg';
 export const BRAND_SYMBOL_GOLD = '/src/assets/brand/astrani-symbol-gold.svg';
@@ -51,6 +53,8 @@ export const REPOSITORY_MEDIA_LIBRARY: MediaAssetItem[] = [
   { id: 'philosophie', label: 'La Marque — Philosophie', group: 'maison', src: '/src/assets/brand/philosophie-craft.jpg', source: 'repository' },
   { id: 'vision', label: 'La Marque — Vision', group: 'maison', src: '/src/assets/brand/vision-craft.jpg', source: 'repository' },
   { id: 'histoire', label: 'La Marque — Histoire', group: 'maison', src: '/src/assets/brand/histoire-craft.jpg', source: 'repository' },
+  { id: 'logo-official', label: 'Logo officiel ASTRANI', group: 'marque', src: '/assets/aistudio/Logo_fond_blanc_da1cbaa7.png', source: 'repository' },
+  { id: 'favicon-official', label: 'Favicon officiel ASTRANI', group: 'marque', src: '/assets/aistudio/ASTRANI_favicon_f5743b9e.png', source: 'repository' },
   { id: 'logo-footer', label: 'Emblème officiel footer', group: 'marque', src: '/src/assets/brand/logo-footer.png', source: 'repository' },
   { id: 'studio-loafer', label: 'Studio — Mocassin homme', group: 'studio', src: '/src/assets/images/men_loafer_mocassin_1798111238607.jpg', source: 'studio' },
   { id: 'studio-oxford', label: 'Studio — Richelieu homme', group: 'studio', src: '/src/assets/images/men_richelieu_oxford_1798111239149.jpg', source: 'studio' },
@@ -331,8 +335,8 @@ export const INITIAL_CMS_PAGES: CmsPage[] = [
       {
         heading: { fr: '1. Éditeur du site', en: '1. Website Publisher' },
         body: {
-          fr: "Le site internet group-astrani.com est édité par la société ASTRANI, Société à Responsabilité Limitée (SARL) au capital social de 5 000 000 F CFA.\n\n• Dénomination sociale : ASTRANI\n• Forme juridique : SARL\n• Capital social : 5 000 000 F CFA\n• N° RCCM : CI-ABJ-03-2024-B12-00479 (Tribunal de Commerce d'Abidjan)\n• Siège social : Abidjan, Commune de Yopougon Niangon Lokoa, Lot 1003, Ilot 116, Section LP, Titre Foncier 21161, 21 BP 1831 Abidjan 21, Côte d'Ivoire\n• Activité : Création, confection et commercialisation de souliers, mocassins et accessoires d'exception\n• Email : contact@group-astrani.com\n• Téléphone & WhatsApp : +33 6 27 04 99 85",
-          en: "The website group-astrani.com is published by ASTRANI SARL, a limited liability company with a share capital of 5,000,000 F CFA.\n\n• Legal name: ASTRANI\n• Legal form: SARL\n• Share capital: 5,000,000 F CFA\n• RCCM Registration: CI-ABJ-03-2024-B12-00479 (Abidjan Commercial Court)\n• Head Office: Abidjan, Yopougon Niangon Lokoa, Lot 1003, Ilot 116, Section LP, Land Title 21161, 21 BP 1831 Abidjan 21, Côte d'Ivoire\n• Activity: Design, manufacturing and sale of exceptional loafers, footwear and accessories\n• Email: contact@group-astrani.com\n• Phone & WhatsApp: +33 6 27 04 99 85",
+          fr: "Le site internet group-astrani.com est édité par la société ASTRANI, Société à Responsabilité Limitée (SARL) au capital social de 5 000 000 F CFA.\n\n• Dénomination sociale : ASTRANI\n• Forme juridique : SARL\n• Capital social : 5 000 000 F CFA\n• N° RCCM : CI-ABJ-03-2024-B12-00479 (Tribunal de Commerce d'Abidjan)\n• Siège social : Abidjan, Commune de Yopougon Niangon Lokoa, Lot 1003, Ilot 116, Section LP, Titre Foncier 21161, 21 BP 1831 Abidjan 21, Côte d'Ivoire\n• Activité : Création, confection et commercialisation de souliers, mocassins et accessoires d'exception\n• Email : contact@group-astrani.com\n• Téléphone & WhatsApp : +225 07 78 09 87 10",
+          en: "The website group-astrani.com is published by ASTRANI SARL, a limited liability company with a share capital of 5,000,000 F CFA.\n\n• Legal name: ASTRANI\n• Legal form: SARL\n• Share capital: 5,000,000 F CFA\n• RCCM Registration: CI-ABJ-03-2024-B12-00479 (Abidjan Commercial Court)\n• Head Office: Abidjan, Yopougon Niangon Lokoa, Lot 1003, Ilot 116, Section LP, Land Title 21161, 21 BP 1831 Abidjan 21, Côte d'Ivoire\n• Activity: Design, manufacturing and sale of exceptional loafers, footwear and accessories\n• Email: contact@group-astrani.com\n• Phone & WhatsApp: +225 07 78 09 87 10",
         },
       },
       {
@@ -472,8 +476,8 @@ export const INITIAL_CMS_PAGES: CmsPage[] = [
       {
         heading: { fr: 'Relation Client & Droit applicable', en: 'Customer Service & Governing Law' },
         body: {
-          fr: "Service Client : +33 6 27 04 99 85 / +225 01 03 06 86 05 · Email : contact@group-astrani.com.\nLes présentes CGV sont soumises au droit ivoirien. À défaut d'accord amiable, tout litige sera soumis aux tribunaux compétents du siège social d'ASTRANI à Abidjan.",
-          en: "Customer Service: +33 6 27 04 99 85 / +225 01 03 06 86 05 · Email: contact@group-astrani.com.\nThese Terms of Sale are governed by Ivorian law. Failing amicable settlement, disputes fall under the competent courts of Abidjan.",
+          fr: "Service Client : +225 07 78 09 87 10 / +225 01 03 06 86 05 · Email : contact@group-astrani.com.\nLes présentes CGV sont soumises au droit ivoirien. À défaut d'accord amiable, tout litige sera soumis aux tribunaux compétents du siège social d'ASTRANI à Abidjan.",
+          en: "Customer Service: +225 07 78 09 87 10 / +225 01 03 06 86 05 · Email: contact@group-astrani.com.\nThese Terms of Sale are governed by Ivorian law. Failing amicable settlement, disputes fall under the competent courts of Abidjan.",
         },
       },
     ],
@@ -524,8 +528,8 @@ export const INITIAL_CMS_PAGES: CmsPage[] = [
       {
         heading: { fr: '2. Conseil de nos artisans', en: '2. Artisan advice' },
         body: {
-          fr: "Nos mocassins sont confectionnés en cuir pleine fleur souple qui s'adapte progressivement à la morphologie de votre pied. Si vous hésitez entre deux pointures, choisissez la pointure supérieure ou contactez notre service client sur WhatsApp (+33 6 27 04 99 85).",
-          en: 'Our loafers are handcrafted in supple full-grain leather that molds comfortably to your foot over time. If you are between two sizes, opt for the larger one or reach our concierge on WhatsApp (+33 6 27 04 99 85).',
+          fr: "Nos mocassins sont confectionnés en cuir pleine fleur souple qui s'adapte progressivement à la morphologie de votre pied. Si vous hésitez entre deux pointures, choisissez la pointure supérieure ou contactez notre service client sur WhatsApp (+225 07 78 09 87 10).",
+          en: 'Our loafers are handcrafted in supple full-grain leather that molds comfortably to your foot over time. If you are between two sizes, opt for the larger one or reach our concierge on WhatsApp (+225 07 78 09 87 10).',
         },
       },
     ],

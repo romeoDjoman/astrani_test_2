@@ -151,7 +151,8 @@ export function computeTaxAndIncoterm(
   };
 }
 
-export const DEFAULT_WHATSAPP_NUMBER = '+33627049985';
+export const DEFAULT_WHATSAPP_NUMBER = '+2250778098710';
+export const DEFAULT_WHATSAPP_DISPLAY = '+225 07 78 09 87 10';
 export const DEFAULT_WHATSAPP_TEMPLATE =
   'Bonjour ASTRANI, je souhaite commander le produit suivant : {product}, référence {reference}, taille {size}, couleur {color}, au prix de {price}. Pourriez-vous me renseigner sur sa disponibilité ? {url}';
 
@@ -169,8 +170,16 @@ export function formatWhatsAppMessage(
 }
 
 export function buildWhatsAppUrl(message: string, phoneNumber: string = DEFAULT_WHATSAPP_NUMBER): string {
-  const cleanPhone = phoneNumber.replace(/[^0-9]/g, '') || '33627049985';
+  const cleanPhone = phoneNumber.replace(/[^0-9]/g, '') || '2250778098710';
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+}
+
+export function formatPhoneDisplay(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (!digits || digits === '2250778098710' || digits === '33627049985' || digits === '33627048985') {
+    return DEFAULT_WHATSAPP_DISPLAY;
+  }
+  return raw;
 }
 
 export function slugify(value: string): string {

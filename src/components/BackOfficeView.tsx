@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Database,
+  Download,
   FileText,
   Globe2,
   Image as ImageIcon,
@@ -186,6 +187,7 @@ export function BackOfficeView({
     stripeMode: 'live' | 'test' | 'unconfigured';
     stripeWebhookConfigured: boolean;
     cinetpayConfigured: boolean;
+    cinetpayMode?: 'live' | 'test' | 'unconfigured';
     cinetpayWebhookSecretConfigured: boolean;
   } | null>(null);
 
@@ -1453,17 +1455,49 @@ export function BackOfficeView({
                               {asset.source === 'repository' ? 'Dépôt GitHub' : 'Visuel studio'}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(asset.src).catch(() => {});
-                              notify(`Chemin copié : ${asset.src}`);
-                            }}
-                            className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 rounded-xl bg-[#EFE8DC] text-[#38251A] text-[11px] font-medium hover:bg-[#38251A] hover:text-[#FAF6EE] transition-colors cursor-pointer"
-                          >
-                            <Copy className="w-3 h-3" />
-                            Copier le chemin
-                          </button>
+                          <div className="flex flex-col gap-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const url = asset.src;
+                                const filename =
+                                  asset.id === 'favicon-official'
+                                    ? 'ASTRANI_favicon.png'
+                                    : url.split('/').pop() || 'astrani-media.png';
+                                try {
+                                  const response = await fetch(url);
+                                  if (!response.ok) throw new Error('HTTP ' + response.status);
+                                  const blob = await response.blob();
+                                  const objectUrl = URL.createObjectURL(blob);
+                                  const link = document.createElement('a');
+                                  link.href = objectUrl;
+                                  link.download = filename;
+                                  document.body.appendChild(link);
+                                  link.click();
+                                  link.remove();
+                                  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+                                  notify(`Téléchargement lancé : ${filename}`);
+                                } catch {
+                                  window.location.href = url;
+                                }
+                              }}
+                              className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 rounded-xl bg-[#38251A] text-[#FAF6EE] text-[11px] font-medium hover:bg-[#965A2B] transition-colors cursor-pointer"
+                            >
+                              <Download className="w-3 h-3" />
+                              Télécharger
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(asset.src).catch(() => {});
+                                notify(`Chemin copié : ${asset.src}`);
+                              }}
+                              className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 rounded-xl bg-[#EFE8DC] text-[#38251A] text-[11px] font-medium hover:bg-[#38251A] hover:text-[#FAF6EE] transition-colors cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              Copier le chemin
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -2078,7 +2112,7 @@ export function BackOfficeView({
                   onChange={(e) =>
                     setDraftSettings({ ...draftSettings, whatsappNumber: e.target.value })
                   }
-                  placeholder="+33627049985"
+                  placeholder="+2250778098710"
                   className="w-full max-w-sm rounded-xl border border-[#38251A]/15 bg-[#FCF9F4] px-3.5 py-2.5 text-[13px] font-mono"
                 />
                 <textarea
@@ -2098,7 +2132,7 @@ export function BackOfficeView({
                 <h2 className="font-display text-[20px] text-[#38251A]">Taux de change (référence 1 EUR)</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[13px]">
                   {(['XOF', 'USD', 'GBP'] as Currency[]).map((cur) => (
-                    <label key={cur} className="space-y-1">
+                    <label key={cur} className="flex flex-col gap-2">
                       <span className="font-medium text-[#38251A]">{cur}</span>
                       <input
                         type="number"
@@ -2218,7 +2252,11 @@ export function BackOfficeView({
                               : 'bg-[#EFE8DC] text-[#965A2B]'
                           }`}
                         >
-                          {gatewayStatus?.cinetpayConfigured ? 'Connecté' : 'Clés requises'}
+                          {gatewayStatus?.cinetpayConfigured
+                            ? gatewayStatus.cinetpayMode === 'live'
+                              ? 'Connecté · Live'
+                              : 'Connecté · Test'
+                            : 'Clés requises'}
                         </span>
                       </div>
                       <p className="text-[#63554A]">
@@ -2226,8 +2264,8 @@ export function BackOfficeView({
                       </p>
                       <div className="rounded-2xl bg-[#FAF6EE] p-3.5 space-y-1 text-[12px] text-[#38251A]">
                         <p className="font-mono">CINETPAY_API_KEY</p>
-                        <p className="font-mono">CINETPAY_SITE_ID</p>
-                        <p className="font-mono">CINETPAY_SECRET_KEY</p>
+                        <p className="font-mono">CINETPAY_API_PASSWORD</p>
+                        <p className="font-mono">CINETPAY_WEBHOOK_SECRET</p>
                         <p className="text-[#63554A] pt-1">
                           Webhook : <span className="font-mono">/api/payments/cinetpay/notify</span>
                         </p>

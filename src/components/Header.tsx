@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Currency, GenderFilter, Locale, RouteView } from '../types/astrani';
 import { useAuth } from '../context/AuthContext';
 import { useScrollMetrics } from '../hooks/useMotion';
+import { BRAND_LOGO_OFFICIAL } from '../data/defaults';
 
 interface HeaderProps {
   activeRoute: RouteView;
@@ -58,19 +59,11 @@ export function Header({
       {/* Top announcement bar */}
       {bannerOpen && (
         <div className="hidden sm:flex items-center justify-between px-6 lg:px-10 h-9 bg-espresso text-cream text-[12px]">
-          <button
-            type="button"
-            onClick={() => flashPromoActive && onNavigate('promotions')}
-            className={`truncate tracking-[0.02em] text-left ${
-              flashPromoActive ? 'hover:text-mustard transition-colors cursor-pointer' : ''
-            }`}
-          >
-            {flashPromoActive && flashPromoText
-              ? flashPromoText
-              : locale === 'fr'
+          <p className="truncate tracking-[0.02em] text-left">
+            {locale === 'fr'
               ? 'Fabrication & livraison en 3 semaines maximum · Paiement sécurisé 100 %'
               : 'Production and delivery within 3 weeks maximum · 100% secure payment'}
-          </button>
+          </p>
           <div className="flex items-center gap-4 shrink-0">
             <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide">
               <button
@@ -117,7 +110,7 @@ export function Header({
       )}
 
       {/* Main navigation bar (original bar style + exact astrani_ecommerce menu items) */}
-      <header className="max-w-[1440px] mx-auto flex items-center justify-between gap-4 lg:gap-8 px-5 sm:px-6 lg:px-10 h-16">
+      <header className="max-w-[1440px] mx-auto flex items-center justify-between gap-2 sm:gap-4 lg:gap-8 px-3.5 sm:px-6 lg:px-10 h-16 overflow-x-clip">
         {/* Zone 1: Brand logo */}
         <button
           type="button"
@@ -125,12 +118,17 @@ export function Header({
             onNavigate('boutique');
             setMobileMenuOpen(false);
           }}
-          className="flex items-center shrink-0 cursor-pointer group"
+          className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 cursor-pointer group min-w-0"
           aria-label="ASTRANI Accueil"
         >
+          <img
+            src={BRAND_LOGO_OFFICIAL}
+            alt=""
+            className="h-8 sm:h-11 md:h-12 w-auto object-contain mix-blend-multiply transition-opacity group-hover:opacity-80 shrink-0"
+          />
           <span
             translate="no"
-            className="notranslate font-display text-2xl md:text-3xl font-medium tracking-[0.2em] text-espresso uppercase leading-none transition-opacity group-hover:opacity-80"
+            className="notranslate font-display text-[19px] sm:text-2xl md:text-3xl font-medium tracking-[0.14em] sm:tracking-[0.2em] text-espresso uppercase leading-none transition-opacity group-hover:opacity-80 whitespace-nowrap"
           >
             ASTRANI
           </span>
@@ -161,9 +159,9 @@ export function Header({
             <button
               type="button"
               onClick={() => goCollection('all')}
-              data-active={activeRoute === 'collection' || activeRoute === 'promotions'}
+              data-active={activeRoute === 'collection'}
               className={`editorial-link py-1 whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                activeRoute === 'collection' || activeRoute === 'promotions'
+                activeRoute === 'collection'
                   ? 'text-espresso'
                   : 'text-stone hover:text-cognac'
               }`}
@@ -184,7 +182,7 @@ export function Header({
                   : 'opacity-0 invisible -translate-y-1.5 pointer-events-none'
               }`}
             >
-              <div className="bg-cream border border-espresso/12 shadow-2xl py-3 flex flex-col text-center text-[11.5px] tracking-[0.16em] uppercase">
+              <div className="bg-cream rounded-2xl border border-espresso/12 shadow-2xl py-2.5 flex flex-col text-center text-[11.5px] tracking-[0.16em] uppercase overflow-hidden">
                 <button
                   type="button"
                   onClick={() => goCollection('homme')}
@@ -205,16 +203,6 @@ export function Header({
                   className="py-2.5 px-4 text-espresso hover:bg-bone hover:text-cognac transition-colors cursor-pointer"
                 >
                   {locale === 'fr' ? 'Mixte' : 'Unisex'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('promotions');
-                    setCollectionOpen(false);
-                  }}
-                  className="py-2.5 px-4 text-espresso hover:bg-bone hover:text-cognac transition-colors cursor-pointer"
-                >
-                  {locale === 'fr' ? 'Promotion' : 'Sale'}
                 </button>
               </div>
             </div>
@@ -243,13 +231,13 @@ export function Header({
           </button>
         </nav>
 
-        {/* Zone 3: Search, Account & Bag (exact original pill style) */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Search, Account & Bag (compact on mobile, pill on sm+) */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenSearch}
             aria-label={locale === 'fr' ? 'Rechercher' : 'Search'}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-espresso hover:bg-bone transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-espresso hover:bg-bone transition-colors cursor-pointer shrink-0"
           >
             <Search className="w-4 h-4" strokeWidth={1.7} />
           </button>
@@ -341,20 +329,30 @@ export function Header({
           <button
             type="button"
             onClick={onOpenCart}
-            className="flex items-center gap-2 px-4 py-2 rounded-full text-[12.5px] font-medium tracking-[0.02em] text-cream bg-espresso hover:bg-cognac active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+            aria-label={
+              locale === 'fr'
+                ? `Panier${cartCount > 0 ? ` (${cartCount})` : ''}`
+                : `Bag${cartCount > 0 ? ` (${cartCount})` : ''}`
+            }
+            className="relative flex items-center justify-center gap-2 w-9 h-9 sm:w-auto sm:h-auto sm:px-4 sm:py-2 rounded-full text-[12.5px] font-medium tracking-[0.02em] text-cream bg-espresso hover:bg-cognac active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
           >
-            <ShoppingBag className="w-3.5 h-3.5" strokeWidth={1.7} />
-            <span>
+            <ShoppingBag className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" strokeWidth={1.7} />
+            <span className="hidden sm:inline">
               {locale === 'fr' ? 'Panier' : 'Bag'}
               {cartCount > 0 ? ` (${cartCount})` : ''}
             </span>
+            {cartCount > 0 && (
+              <span className="sm:hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-mustard text-espresso text-[10px] font-bold flex items-center justify-center tabular-nums leading-none">
+                {cartCount}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-            className="lg:hidden p-2 rounded-full text-espresso hover:bg-bone cursor-pointer"
+            className="lg:hidden w-9 h-9 flex items-center justify-center rounded-full text-espresso hover:bg-bone cursor-pointer shrink-0"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -409,16 +407,6 @@ export function Header({
                   className="px-3 py-1 rounded-full bg-bone text-espresso text-[12px] font-medium cursor-pointer"
                 >
                   {locale === 'fr' ? 'Mixte' : 'Unisex'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('promotions');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="px-3 py-1 rounded-full bg-bone text-espresso text-[12px] font-medium cursor-pointer"
-                >
-                  {locale === 'fr' ? 'Promotion' : 'Sale'}
                 </button>
               </div>
             </div>

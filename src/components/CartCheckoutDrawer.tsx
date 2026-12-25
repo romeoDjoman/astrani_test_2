@@ -38,6 +38,8 @@ import {
 } from '../lib/firestoreService';
 import { INITIAL_PROMO_CODES } from '../data/defaults';
 import { useAuth } from '../context/AuthContext';
+import { currencyForZone, getZoneIdForCountry } from '../utils/geo';
+import { AuthFormPanel } from './AuthFormPanel';
 
 interface CartCheckoutDrawerProps {
   open: boolean;
@@ -46,6 +48,8 @@ interface CartCheckoutDrawerProps {
   products: Product[];
   locale: Locale;
   currency: Currency;
+  detectedCountryCode?: string | null;
+  onCurrencyChange?: (currency: Currency) => void;
   settings: SiteSettings;
   shippingZones: ShippingZoneConfig[];
   onUpdateQty: (key: string, delta: number) => void;
@@ -113,6 +117,8 @@ export function CartCheckoutDrawer({
   products,
   locale,
   currency,
+  detectedCountryCode,
+  onCurrencyChange,
   settings,
   shippingZones,
   onUpdateQty,
@@ -122,16 +128,20 @@ export function CartCheckoutDrawer({
   onOpenInvoice,
   onOpenGDPR,
 }: CartCheckoutDrawerProps) {
-  const { user, profile, signIn } = useAuth();
+  const { user, profile } = useAuth();
   const [step, setStep] = useState<'cart' | 'checkout' | 'done'>('cart');
+  const [showAuthBox, setShowAuthBox] = useState(false);
 
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromo, setAppliedPromo] = useState<PromoCode | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
   const [checkingPromo, setCheckingPromo] = useState(false);
 
-  const [zoneId, setZoneId] = useState('france');
-  const [countryCode, setCountryCode] = useState('FR');
+  const [zoneInitialized, setZoneInitialized] = useState(false);
+  const [zoneId, setZoneId] = useState(() =>
+    getZoneIdForCountry(detectedCountryCode, shippingZones)
+  );
+  const [countryCode, setCountryCode] = useState(() => (detectedCountryCode || 'FR').toUpperCase());
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -182,6 +192,18 @@ export function CartCheckoutDrawer({
   }, [profile, user]);
 
   useEffect(() => {
+    if (!zoneInitialized && detectedCountryCode && shippingZones.length > 0) {
+      const nextZoneId = getZoneIdForCountry(detectedCountryCode, shippingZones);
+      setZoneId(nextZoneId);
+      setCountryCode(detectedCountryCode.toUpperCase());
+      const nextPay: PaymentRailId =
+        nextZoneId === 'ci' || nextZoneId === 'west_africa' ? 'cinetpay' : 'stripe';
+      setPaymentId(nextPay);
+      setZoneInitialized(true);
+    }
+  }, [detectedCountryCode, shippingZones, zoneInitialized]);
+
+  useEffect(() => {
     if (open) {
       fetch('/api/payments/status')
         .then((r) => (r.ok ? r.json() : null))
@@ -197,6 +219,7 @@ export function CartCheckoutDrawer({
         .catch(() => setGatewayStatus(null));
     } else {
       setSubmitError(null);
+      setShowAuthBox(false);
       if (step === 'done') {
         setStep('cart');
         setPaymentSession(null);
@@ -295,10 +318,6 @@ export function CartCheckoutDrawer({
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
-    if (!user) {
-      await signIn();
-      return;
-    }
     if (lines.length === 0) return;
 
     setSubmitting(true);
@@ -342,7 +361,7 @@ export function CartCheckoutDrawer({
 
       const draftOrder: OrderRecord = {
         id: `ord_${Date.now()}`,
-        userId: user.uid,
+        userId: user ? user.uid : 'guest',
         reference: ref,
         createdAt: new Date().toISOString(),
         customerName: fullName.trim(),
@@ -369,11 +388,7 @@ export function CartCheckoutDrawer({
         items: orderItems,
       };
 
-      const persisted = await createOrderInDb(draftOrder, user.uid);
-      setCreatedOrder(persisted);
-      onOrderCreated(persisted);
-
-      // Initiate secure server-side payment session (Stripe or CinetPay)
+      // 1. Initialize secure server-side payment session FIRST before recording order or clearing cart
       let nextSession: typeof paymentSession = null;
       if (selectedPay.id === 'stripe') {
         const res = await fetch('/api/payments/stripe/create-checkout-session', {
@@ -397,19 +412,12 @@ export function CartCheckoutDrawer({
             sessionId: data.sessionId,
             verified: 'idle',
           };
-        } else if (res.status === 503 && data.code === 'STRIPE_NOT_CONFIGURED') {
-          nextSession = {
-            provider: 'stripe',
-            notConfigured: true,
-            message: data.error,
-            verified: 'idle',
-          };
         } else {
-          nextSession = {
-            provider: 'stripe',
-            message: data.error || (locale === 'fr' ? 'Session Stripe indisponible.' : 'Stripe session unavailable.'),
-            verified: 'error',
-          };
+          setSubmitError(
+            data.error ||
+              (locale === 'fr' ? 'Session Stripe indisponible.' : 'Stripe session unavailable.')
+          );
+          return;
         }
       } else {
         const res = await fetch('/api/payments/cinetpay/init', {
@@ -439,34 +447,55 @@ export function CartCheckoutDrawer({
             amountXof: data.amountXof,
             verified: 'idle',
           };
-        } else if (res.status === 503 && data.code === 'CINETPAY_NOT_CONFIGURED') {
-          nextSession = {
-            provider: 'cinetpay',
-            notConfigured: true,
-            message: data.error,
-            verified: 'idle',
-          };
         } else {
-          nextSession = {
-            provider: 'cinetpay',
-            message: data.error || (locale === 'fr' ? 'Session CinetPay indisponible.' : 'CinetPay session unavailable.'),
-            verified: 'error',
-          };
+          setSubmitError(
+            data.error ||
+              (locale === 'fr'
+                ? 'Session CinetPay indisponible.'
+                : 'CinetPay session unavailable.')
+          );
+          return;
         }
       }
 
+      // 2. Persist order (Firestore when signed in, localStorage for guest checkout)
+      let persisted: OrderRecord = draftOrder;
+      if (user) {
+        persisted = await createOrderInDb(draftOrder, user.uid);
+      } else {
+        try {
+          const raw = localStorage.getItem('astrani_guest_orders_v1');
+          const prev = raw ? (JSON.parse(raw) as OrderRecord[]) : [];
+          const next = [draftOrder, ...(Array.isArray(prev) ? prev : [])].slice(0, 20);
+          localStorage.setItem('astrani_guest_orders_v1', JSON.stringify(next));
+        } catch {
+          // Local storage unavailable; keep order in memory for this session
+        }
+      }
+      setCreatedOrder(persisted);
+      onOrderCreated(persisted);
       setPaymentSession(nextSession);
-      onClearCart();
-      setAppliedPromo(null);
-      setPromoInput('');
+
+      // 3. Redirect immediately to the hosted payment page when running outside an iframe
+      let isTopWindow = false;
+      try {
+        isTopWindow = window.self === window.top;
+      } catch {
+        isTopWindow = false;
+      }
+      if (isTopWindow && nextSession?.url) {
+        window.location.assign(nextSession.url);
+        return;
+      }
+
       setStep('done');
     } catch (err) {
       setSubmitError(
         err instanceof Error
           ? err.message
           : locale === 'fr'
-          ? 'Impossible d’enregistrer la commande.'
-          : 'Unable to save order.'
+          ? 'Impossible d’ouvrir la page de paiement.'
+          : 'Unable to open payment page.'
       );
     } finally {
       setSubmitting(false);
@@ -482,6 +511,12 @@ export function CartCheckoutDrawer({
           `/api/payments/stripe/verify-session?session_id=${encodeURIComponent(paymentSession.sessionId)}`
         );
         const data = await res.json().catch(() => ({}));
+        if (data.paid) {
+          setCreatedOrder((prev) => (prev ? { ...prev, status: 'paid' } : prev));
+          onClearCart();
+          setAppliedPromo(null);
+          setPromoInput('');
+        }
         setPaymentSession((prev) =>
           prev
             ? {
@@ -504,6 +539,30 @@ export function CartCheckoutDrawer({
           body: JSON.stringify({ transactionId: paymentSession.transactionId }),
         });
         const data = await res.json().catch(() => ({}));
+        if (data.paid) {
+          setCreatedOrder((prev) => {
+            if (!prev) return prev;
+            const updated: OrderRecord = { ...prev, status: 'paid' };
+            if (prev.userId === 'guest') {
+              try {
+                const raw = localStorage.getItem('astrani_guest_orders_v1');
+                const list = raw ? (JSON.parse(raw) as OrderRecord[]) : [];
+                if (Array.isArray(list)) {
+                  localStorage.setItem(
+                    'astrani_guest_orders_v1',
+                    JSON.stringify(list.map((o) => (o.reference === prev.reference ? updated : o)))
+                  );
+                }
+              } catch {
+                // ignore storage errors
+              }
+            }
+            return updated;
+          });
+          onClearCart();
+          setAppliedPromo(null);
+          setPromoInput('');
+        }
         setPaymentSession((prev) =>
           prev
             ? {
@@ -560,9 +619,13 @@ export function CartCheckoutDrawer({
                 ? locale === 'fr'
                   ? 'Finaliser la commande'
                   : 'Checkout'
+                : paymentSession?.verified === 'paid'
+                ? locale === 'fr'
+                  ? 'Paiement confirmé'
+                  : 'Payment confirmed'
                 : locale === 'fr'
-                ? 'Commande enregistrée'
-                : 'Order confirmed'}
+                ? 'Paiement en attente'
+                : 'Awaiting payment'}
             </h2>
           </div>
           <button
@@ -592,6 +655,10 @@ export function CartCheckoutDrawer({
                     ? locale === 'fr'
                       ? 'Paiement confirmé'
                       : 'Payment confirmed'
+                    : paymentSession?.url
+                    ? locale === 'fr'
+                      ? 'Finalisez votre paiement'
+                      : 'Complete your payment'
                     : locale === 'fr'
                     ? 'Commande enregistrée'
                     : 'Order recorded'}
@@ -609,11 +676,11 @@ export function CartCheckoutDrawer({
                   <p className="text-[13px] text-[#38251A] leading-relaxed">
                     {paymentSession.provider === 'stripe'
                       ? locale === 'fr'
-                        ? 'Finalisez votre paiement sécurisé sur la page officielle Stripe.'
-                        : 'Complete your secure payment on the official Stripe Checkout page.'
+                        ? 'Ouvrez la page officielle Stripe dans un nouvel onglet pour régler votre commande, puis cliquez sur « Vérifier mon paiement ».'
+                        : 'Open the official Stripe Checkout page in a new tab to pay, then click “Verify my payment”.'
                       : locale === 'fr'
-                      ? `Finalisez votre paiement mobile (${paymentSession.amountXof?.toLocaleString('fr-FR')} FCFA) sur la page officielle CinetPay.`
-                      : `Complete your mobile payment (${paymentSession.amountXof?.toLocaleString('en-GB')} XOF) on CinetPay.`}
+                      ? `Ouvrez la page sécurisée CinetPay (${paymentSession.amountXof?.toLocaleString('fr-FR')} FCFA) dans un nouvel onglet pour saisir vos infos Mobile Money, puis cliquez sur « Vérifier mon paiement ».`
+                      : `Open the secure CinetPay page (${paymentSession.amountXof?.toLocaleString('en-GB')} XOF) in a new tab to pay, then click “Verify my payment”.`}
                   </p>
                   <div className="flex flex-col gap-2">
                     <a
@@ -656,9 +723,9 @@ export function CartCheckoutDrawer({
                   className={`rounded-2xl px-4 py-3 text-[12.5px] leading-relaxed text-left ${
                     paymentSession.verified === 'paid'
                       ? 'bg-emerald-50 text-emerald-900'
-                      : paymentSession.notConfigured
-                      ? 'bg-[#EFE8DC] text-[#38251A]'
-                      : 'bg-red-50 text-red-800'
+                      : paymentSession.verified === 'error'
+                      ? 'bg-red-50 text-red-800'
+                      : 'bg-[#EFE8DC] text-[#38251A]'
                   }`}
                 >
                   {paymentSession.message}
@@ -666,14 +733,16 @@ export function CartCheckoutDrawer({
               )}
 
               <div className="flex flex-col gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenInvoice(createdOrder)}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#38251A] text-[#FAF6EE] text-[13.5px] font-medium hover:bg-[#965A2B] cursor-pointer"
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>{locale === 'fr' ? 'Voir / Imprimer la facture' : 'View / Print invoice'}</span>
-                </button>
+                {paymentSession?.verified === 'paid' && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenInvoice(createdOrder)}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#38251A] text-[#FAF6EE] text-[13.5px] font-medium hover:bg-[#965A2B] cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>{locale === 'fr' ? 'Voir / Imprimer la facture' : 'View / Print invoice'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onClose}
@@ -763,7 +832,7 @@ export function CartCheckoutDrawer({
                   </div>
 
                   {/* Promo code input */}
-                  <div className="rounded-2xl bg-white border border-[#38251A]/10 p-4 space-y-2">
+                  <div className="rounded-2xl bg-white border border-[#38251A]/10 p-4 flex flex-col gap-2.5">
                     <label className="flex items-center gap-1.5 text-[12px] font-medium text-[#38251A]">
                       <Tag className="w-3.5 h-3.5 text-[#965A2B]" />
                       <span>{locale === 'fr' ? 'Code promo' : 'Promo code'}</span>
@@ -800,42 +869,71 @@ export function CartCheckoutDrawer({
           {step === 'checkout' && (
             <form id="astrani-checkout-form" onSubmit={handlePlaceOrder} className="space-y-5">
               {!user && (
-                <div className="rounded-2xl bg-[#EFE8DC] border border-[#965A2B]/30 p-4 space-y-2.5 text-[13px]">
-                  <p className="text-[#38251A] font-medium">
-                    {locale === 'fr'
-                      ? 'Connectez-vous avec Google pour enregistrer et suivre votre commande.'
-                      : 'Sign in with Google to save and track your order.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => signIn()}
-                    className="px-4 py-2 rounded-full bg-[#38251A] text-[#FAF6EE] text-[12.5px] font-medium hover:bg-[#965A2B] cursor-pointer"
-                  >
-                    {locale === 'fr' ? 'Continuer avec Google' : 'Continue with Google'}
-                  </button>
+                <div className="rounded-2xl bg-[#EFE8DC]/70 p-4 space-y-4">
+                  <div className="flex items-center justify-between gap-3 text-[12.5px]">
+                    <p className="text-[#38251A] leading-snug">
+                      {locale === 'fr'
+                        ? 'Facultatif : connectez-vous ou créez un compte pour suivre vos commandes.'
+                        : 'Optional: sign in or create an account to track your orders.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowAuthBox((prev) => !prev)}
+                      className="shrink-0 px-3.5 py-2 rounded-full bg-white text-[#38251A] text-[12px] font-medium hover:bg-[#38251A] hover:text-[#FAF6EE] transition-colors cursor-pointer"
+                    >
+                      {showAuthBox
+                        ? locale === 'fr'
+                          ? 'Fermer'
+                          : 'Close'
+                        : locale === 'fr'
+                        ? 'Connexion'
+                        : 'Sign in'}
+                    </button>
+                  </div>
+                  {showAuthBox && (
+                    <div className="pt-2 border-t border-[#38251A]/10">
+                      <AuthFormPanel
+                        locale={locale}
+                        compact
+                        onSuccess={() => setShowAuthBox(false)}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <p className="text-[12px] uppercase tracking-[0.14em] text-[#965A2B] font-semibold">
                   {locale === 'fr' ? '1. Zone & adresse de livraison' : '1. Shipping address'}
                 </p>
-                <select
-                  value={zoneId}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setZoneId(next);
-                    const z = shippingZones.find((sz) => sz.id === next);
-                    if (z && z.codes[0]) setCountryCode(z.codes[0]);
-                  }}
-                  className="w-full rounded-xl border border-[#38251A]/15 bg-white px-3.5 py-2.5 text-[13px]"
-                >
-                  {shippingZones.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.label[locale]}
-                    </option>
-                  ))}
-                </select>
+                <label className="flex flex-col gap-2 text-[12.5px]">
+                  <span className="font-medium text-[#38251A]">
+                    {locale === 'fr' ? 'Zone de livraison' : 'Shipping zone'}
+                  </span>
+                  <select
+                    value={zoneId}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setZoneId(next);
+                      setZoneInitialized(true);
+                      const z = shippingZones.find((sz) => sz.id === next);
+                      const firstCode = z?.codes[0] || countryCode;
+                      if (z && z.codes[0]) setCountryCode(z.codes[0]);
+                      const nextCurrency = currencyForZone(next, firstCode);
+                      onCurrencyChange?.(nextCurrency);
+                      setPaymentId(
+                        next === 'ci' || next === 'west_africa' ? 'cinetpay' : 'stripe'
+                      );
+                    }}
+                    className="w-full rounded-xl border border-[#38251A]/15 bg-white px-3.5 py-2.5 text-[13px]"
+                  >
+                    {shippingZones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.label[locale]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
                   <input
                     required
@@ -1000,6 +1098,11 @@ export function CartCheckoutDrawer({
                                 </button>
                               ))}
                             </div>
+                            <p className="text-[11.5px] text-[#63554A] leading-relaxed">
+                              {locale === 'fr'
+                                ? 'Vous saisirez vos informations de paiement Mobile Money sur la page sécurisée CinetPay à l’étape suivante.'
+                                : 'You will enter your Mobile Money payment details on the secure CinetPay page in the next step.'}
+                            </p>
                           </div>
                         )}
                       </div>
@@ -1092,17 +1195,13 @@ export function CartCheckoutDrawer({
                 >
                   <Lock className="w-4 h-4" />
                   <span>
-                    {!user
-                      ? locale === 'fr'
-                        ? 'Se connecter & confirmer'
-                        : 'Sign in & confirm'
-                      : submitting
+                    {submitting
                       ? locale === 'fr'
                         ? 'Validation…'
                         : 'Processing…'
                       : locale === 'fr'
-                      ? 'Confirmer la commande'
-                      : 'Confirm order'}
+                      ? 'Confirmer & payer'
+                      : 'Confirm & pay'}
                   </span>
                 </button>
               </div>

@@ -33,7 +33,8 @@ import {
   fetchSiteSettingsFromDb,
 } from './lib/firestoreService';
 import { useAuth } from './context/AuthContext';
-import { CATEGORY_LABELS, buildWhatsAppUrl } from './utils/format';
+import { CATEGORY_LABELS, DEFAULT_WHATSAPP_NUMBER, buildWhatsAppUrl } from './utils/format';
+import { currencyForCountry, inferClientCountry, localeForCountry } from './utils/geo';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { ProductCard } from './components/ProductCard';
@@ -46,7 +47,6 @@ import { BrandView } from './components/BrandView';
 import { ShippingView } from './components/ShippingView';
 import { ConciergeView } from './components/ConciergeView';
 import { AccountView } from './components/AccountView';
-import { PromotionsView } from './components/PromotionsView';
 import { CmsPageView } from './components/CmsPageView';
 import { BackOfficeView } from './components/BackOfficeView';
 import { CollectionView } from './components/CollectionView';
@@ -62,25 +62,60 @@ export function App() {
   const [route, setRoute] = useState<RouteView>('boutique');
   const [activePageSlug, setActivePageSlug] = useState<string>('mentions-legales');
 
+  const [detectedCountryCode, setDetectedCountryCode] = useState<string | null>(
+    () => inferClientCountry().countryCode
+  );
+  const [hasManualLocale, setHasManualLocale] = useState<boolean>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_PREFS) || '{}');
+      return Boolean(saved.manualLocale);
+    } catch {
+      return false;
+    }
+  });
+  const [hasManualCurrency, setHasManualCurrency] = useState<boolean>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_PREFS) || '{}');
+      return Boolean(saved.manualCurrency);
+    } catch {
+      return false;
+    }
+  });
+
   const [locale, setLocale] = useState<Locale>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_PREFS) || '{}');
-      return saved.locale === 'en' ? 'en' : 'fr';
-    } catch {
-      return 'fr';
-    }
+      if (saved.manualLocale && (saved.locale === 'en' || saved.locale === 'fr')) {
+        return saved.locale;
+      }
+    } catch {}
+    const { countryCode, browserLang } = inferClientCountry();
+    return localeForCountry(countryCode, browserLang);
   });
   const [currency, setCurrency] = useState<Currency>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_PREFS) || '{}');
-      if (['EUR', 'XOF', 'USD', 'GBP'].includes(saved.currency)) return saved.currency;
+      if (saved.manualCurrency && ['EUR', 'XOF', 'USD', 'GBP'].includes(saved.currency)) {
+        return saved.currency;
+      }
     } catch {}
-    return 'EUR';
+    const { countryCode } = inferClientCountry();
+    return currencyForCountry(countryCode);
   });
+
+  const handleManualLocaleChange = (next: Locale) => {
+    setLocale(next);
+    setHasManualLocale(true);
+  };
+
+  const handleManualCurrencyChange = (next: Currency) => {
+    setCurrency(next);
+    setHasManualCurrency(true);
+  };
 
   const [products, setProducts] = useState<Product[]>(ENRICHED_INITIAL_PRODUCTS);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [promotions, setPromotions] = useState<PromotionCampaign[]>(INITIAL_PROMOTIONS);
+  const [, setPromotions] = useState<PromotionCampaign[]>(INITIAL_PROMOTIONS);
   const [pages, setPages] = useState<CmsPage[]>(INITIAL_CMS_PAGES);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
 
@@ -144,16 +179,25 @@ export function App() {
             }
           : partner
       );
+      const remoteDigits = (remoteSettings.whatsappNumber || '').replace(/[^0-9]/g, '');
+      const legacyNumbers = new Set(['33627049985', '33627048985']);
+      const effectiveWhatsappNumber =
+        !remoteDigits || legacyNumbers.has(remoteDigits)
+          ? DEFAULT_WHATSAPP_NUMBER
+          : remoteSettings.whatsappNumber;
       setSettings((prev) => ({
         ...prev,
         ...remoteSettings,
+        whatsappNumber: effectiveWhatsappNumber,
         partners: sanitizedPartners.length > 0 ? sanitizedPartners : prev.partners,
         heroSlides:
           remoteSettings.heroSlides &&
           remoteSettings.heroSlides.some((s) => s.image.includes('hero-134A'))
             ? remoteSettings.heroSlides
             : prev.heroSlides,
-        flashPromo: remoteSettings.flashPromo || prev.flashPromo,
+        flashPromo: remoteSettings.flashPromo
+          ? { ...remoteSettings.flashPromo, isActive: false }
+          : { ...prev.flashPromo, isActive: false },
       }));
     }
     if (dbPromos.status === 'fulfilled' && dbPromos.value.length > 0) {
@@ -195,6 +239,7 @@ export function App() {
       fetch(`/api/payments/stripe/verify-session?session_id=${encodeURIComponent(sessionId)}`)
         .then((r) => r.json())
         .then((data) => {
+          if (data.paid) setCart([]);
           setPaymentBanner(
             data.paid
               ? {
@@ -230,6 +275,7 @@ export function App() {
       })
         .then((r) => r.json())
         .then((data) => {
+          if (data.paid) setCart([]);
           setPaymentBanner(
             data.paid
               ? {
@@ -275,8 +321,39 @@ export function App() {
   }, [cart]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_PREFS, JSON.stringify({ locale, currency }));
-  }, [locale, currency]);
+    localStorage.setItem(
+      STORAGE_PREFS,
+      JSON.stringify({
+        locale,
+        currency,
+        manualLocale: hasManualLocale,
+        manualCurrency: hasManualCurrency,
+      })
+    );
+  }, [locale, currency, hasManualLocale, hasManualCurrency]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/geo')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { countryCode?: string | null; acceptLanguage?: string | null } | null) => {
+        if (!active || !data) return;
+        const headerCountry = data.countryCode ? data.countryCode.toUpperCase() : null;
+        if (headerCountry) {
+          setDetectedCountryCode(headerCountry);
+          if (!hasManualCurrency) {
+            setCurrency(currencyForCountry(headerCountry));
+          }
+          if (!hasManualLocale) {
+            setLocale(localeForCountry(headerCountry, data.acceptLanguage || navigator.language));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [hasManualCurrency, hasManualLocale]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_GDPR, JSON.stringify(gdprPrefs));
@@ -405,11 +482,11 @@ export function App() {
         onOpenCart={() => setCartOpen(true)}
         onOpenSearch={() => setSearchOpen(true)}
         locale={locale}
-        onLocaleChange={setLocale}
+        onLocaleChange={handleManualLocaleChange}
         currency={currency}
-        onCurrencyChange={setCurrency}
-        flashPromoActive={settings.flashPromo.isActive}
-        flashPromoText={settings.flashPromo.title[locale]}
+        onCurrencyChange={handleManualCurrencyChange}
+        flashPromoActive={false}
+        flashPromoText={undefined}
       />
 
       {paymentBanner && (
@@ -445,7 +522,7 @@ export function App() {
                   {/* Photo Stage — full-bleed on top (mobile) and right (desktop) */}
                   <div className="order-1 lg:order-2 lg:col-span-7 grid grid-cols-12 gap-0.5 bg-espresso h-full">
                     {/* Main Active Hero Visual — ZERO text or buttons over the shoes */}
-                    <div className="col-span-12 xl:col-span-9 relative overflow-hidden bg-espresso aspect-[4/4] sm:aspect-[16/11] lg:aspect-auto lg:h-full">
+                    <div className="col-span-12 xl:col-span-9 relative overflow-hidden bg-espresso aspect-[4/3] sm:aspect-[16/10] lg:aspect-auto lg:h-full">
                       <div
                         className="absolute inset-0 will-change-transform origin-bottom"
                         style={{
@@ -572,10 +649,10 @@ export function App() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleNavigate('promotions')}
+                          onClick={() => handleNavigate('maison')}
                           className="px-6 py-3.5 rounded-full border border-cream/25 text-cream text-[13.5px] font-medium hover:bg-cream/10 transition-colors duration-200 cursor-pointer whitespace-nowrap"
                         >
-                          {locale === 'fr' ? 'Offres privilège' : 'Special offers'}
+                          {locale === 'fr' ? 'La Marque' : 'The Brand'}
                         </button>
                       </div>
                     </div>
@@ -711,31 +788,7 @@ export function App() {
               </div>
             )}
 
-            {/* FlashPromo Banner matching astrani_ecommerce PromoSettingSeeder.php */}
-            {settings.flashPromo.isActive && (
-              <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-8">
-                <Reveal variant="fade-up">
-                  <div className="rounded-3xl bg-[#32231A] text-[#FAF6EE] px-7 sm:px-12 py-8 sm:py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-                    <div className="space-y-2">
-                      <p className="text-[11px] uppercase tracking-[0.24em] text-[#D9B24C] font-semibold">
-                        {settings.flashPromo.badge[locale]}
-                      </p>
-                      <h2 className="font-display text-[28px] sm:text-[36px] leading-tight">
-                        {settings.flashPromo.title[locale]}
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleNavigate('promotions')}
-                      className="inline-flex items-center gap-2 px-7 py-3.5 bg-[#FAF6EE] text-[#38251A] text-[12px] uppercase tracking-[0.18em] font-semibold hover:bg-[#D9B24C] transition-colors cursor-pointer shrink-0"
-                    >
-                      <span>{settings.flashPromo.ctaLabel[locale]}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </Reveal>
-              </section>
-            )}
+            {/* Section Promotion temporairement désactivée */}
 
             {/* Catalog Section */}
             <section
@@ -1006,47 +1059,7 @@ export function App() {
               </Reveal>
             </section>
 
-            {/* Partners strip */}
-            {settings.partners.length > 0 && (
-              <section className="max-w-[1440px] mx-auto px-5 sm:px-6 lg:px-10 py-8">
-                <Reveal variant="fade-up">
-                  <div className="bg-bone/65 rounded-3xl border border-transparent p-8 sm:p-10 space-y-6">
-                    <div className="flex flex-wrap items-end justify-between gap-4">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-[#965A2B] font-semibold">
-                          {locale === 'fr' ? 'Partenaires de confiance' : 'Trusted Partners'}
-                        </p>
-                        <h2 className="font-display text-[28px] sm:text-[32px] text-[#38251A]">
-                          {locale === 'fr'
-                            ? 'Un écosystème international solide'
-                            : 'A resilient international ecosystem'}
-                        </h2>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate('partenaires')}
-                        className="editorial-link text-[13px] font-medium text-[#965A2B] cursor-pointer"
-                      >
-                        {locale === 'fr' ? 'Voir tous les partenaires →' : 'View all partners →'}
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                      {settings.partners.map((partner, idx) => (
-                        <Reveal key={partner.id} variant="fade-up" delay={idx}>
-                          <div className="h-full bg-cream-soft rounded-2xl border border-transparent p-5 space-y-1 transition-colors duration-200 hover:bg-bone">
-                            <p className="font-semibold text-[14.5px] text-[#38251A]">{partner.name}</p>
-                            <p className="text-[12.5px] text-[#63554A]">{partner.role[locale]}</p>
-                            <p className="text-[11px] uppercase tracking-wider text-[#965A2B] pt-1">
-                              {partner.location}
-                            </p>
-                          </div>
-                        </Reveal>
-                      ))}
-                    </div>
-                  </div>
-                </Reveal>
-              </section>
-            )}
+            {/* Section Partenaires temporairement désactivée */}
           </div>
         )}
 
@@ -1065,29 +1078,26 @@ export function App() {
           />
         )}
 
-        {route === 'promotions' && (
-          <PromotionsView
+        {(route === 'promotions' || route === 'partenaires') && (
+          <CollectionView
+            products={products}
             locale={locale}
             currency={currency}
             fxRates={settings.currencyRates}
-            promotions={promotions}
-            products={products}
+            genderFilter={genderFilter}
+            onGenderFilterChange={setGenderFilter}
+            favorites={favorites}
+            onToggleFavorite={(id) => toggleFavorite(id)}
             onSelectProduct={setSelectedProduct}
             onQuickAdd={handleQuickAdd}
           />
         )}
 
         {route === 'maison' && (
-          <BrandView locale={locale} onExploreShop={() => handleSelectCollectionGender('all')} />
-        )}
-
-        {route === 'partenaires' && (
-          <CmsPageView
-            page={null}
-            isPartnersView
-            partners={settings.partners}
+          <BrandView
             locale={locale}
-            onBack={() => handleNavigate('boutique')}
+            whatsappNumber={settings.whatsappNumber}
+            onExploreShop={() => handleSelectCollectionGender('all')}
           />
         )}
 
@@ -1096,6 +1106,8 @@ export function App() {
             page={activeCmsPage}
             sizeGuides={settings.sizeGuides}
             locale={locale}
+            whatsappNumber={settings.whatsappNumber}
+            onOpenPage={handleOpenPage}
             onBack={() => handleNavigate('boutique')}
           />
         )}
@@ -1146,9 +1158,9 @@ export function App() {
 
       <Footer
         locale={locale}
-        onLocaleChange={setLocale}
+        onLocaleChange={handleManualLocaleChange}
         currency={currency}
-        onCurrencyChange={setCurrency}
+        onCurrencyChange={handleManualCurrencyChange}
         onNavigate={handleNavigate}
         onSelectCollectionGender={handleSelectCollectionGender}
         onOpenCart={() => setCartOpen(true)}
@@ -1184,6 +1196,8 @@ export function App() {
         products={products}
         locale={locale}
         currency={currency}
+        detectedCountryCode={detectedCountryCode}
+        onCurrencyChange={handleManualCurrencyChange}
         settings={settings}
         shippingZones={settings.shippingZones}
         onUpdateQty={handleUpdateQty}

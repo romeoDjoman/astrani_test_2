@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Mail, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import { Locale, Product, SiteSettings } from '../types/astrani';
-import { buildWhatsAppUrl } from '../utils/format';
+import { buildWhatsAppUrl, DEFAULT_WHATSAPP_NUMBER, formatPhoneDisplay } from '../utils/format';
 import { submitContactMessageInDb } from '../lib/firestoreService';
 import { Reveal } from './Reveal';
 
@@ -25,6 +25,9 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
   const [waProductId, setWaProductId] = useState(products[0]?.id || '');
   const [waSize, setWaSize] = useState('42');
   const [waCountry, setWaCountry] = useState('France');
+
+  const whatsappNumber = settings.whatsappNumber || DEFAULT_WHATSAPP_NUMBER;
+  const displayPhone = formatPhoneDisplay(whatsappNumber);
 
   const selectedProduct = products.find((p) => p.id === waProductId) || products[0];
   const waText = selectedProduct
@@ -78,7 +81,12 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
             <p className="text-[11px] uppercase tracking-[0.15em] text-[#965A2B] font-semibold">
               {locale === 'fr' ? 'Téléphone & WhatsApp' : 'Phone & WhatsApp'}
             </p>
-            <p className="text-[15px] font-medium text-[#38251A] mt-0.5">+33 6 27 04 99 85</p>
+            <a
+              href={`tel:${whatsappNumber.replace(/[^+0-9]/g, '')}`}
+              className="text-[15px] font-medium text-[#38251A] hover:text-[#965A2B] transition-colors mt-0.5 block tabular-nums"
+            >
+              {displayPhone}
+            </a>
           </div>
         </div>
         <div className="bg-cream-soft rounded-2xl border border-transparent p-5 flex items-start gap-3.5 hover:bg-bone/65 transition-colors duration-200">
@@ -144,7 +152,7 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
             ) : (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13.5px]">
-                  <label className="space-y-1.5">
+                  <label className="flex flex-col gap-2">
                     <span className="font-medium text-[#38251A]">
                       {locale === 'fr' ? 'Nom complet' : 'Full name'}
                     </span>
@@ -155,7 +163,7 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
                       className="w-full rounded-xl border border-[#38251A]/15 bg-[#FCF9F4] px-3.5 py-2.5 focus:outline-none focus:border-[#965A2B]"
                     />
                   </label>
-                  <label className="space-y-1.5">
+                  <label className="flex flex-col gap-2">
                     <span className="font-medium text-[#38251A]">Email</span>
                     <input
                       required
@@ -166,7 +174,7 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
                     />
                   </label>
                 </div>
-                <label className="block space-y-1.5 text-[13.5px]">
+                <label className="flex flex-col gap-2 text-[13.5px]">
                   <span className="font-medium text-[#38251A]">
                     {locale === 'fr' ? 'Sujet' : 'Subject'}
                   </span>
@@ -182,7 +190,7 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
                     ))}
                   </select>
                 </label>
-                <label className="block space-y-1.5 text-[13.5px]">
+                <label className="flex flex-col gap-2 text-[13.5px]">
                   <span className="font-medium text-[#38251A]">Message</span>
                   <textarea
                     required
@@ -227,13 +235,13 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
                   ? 'Vente assistée & conseil pointure'
                   : 'Assisted sales & sizing advice'}
               </h2>
-              <p className="text-[13.5px] text-[#E5DACB]">
-                +33 6 27 04 99 85 · {locale === 'fr' ? 'Assistance 6j/7 FR / EN' : 'Support 6 days/7 FR / EN'}
+              <p className="text-[13.5px] text-[#E5DACB] tabular-nums">
+                {displayPhone} · {locale === 'fr' ? 'Assistance 6j/7 FR / EN' : 'Support 6 days/7 FR / EN'}
               </p>
             </div>
 
-            <div className="space-y-3 text-[13px]">
-              <label className="block space-y-1">
+            <div className="space-y-4 text-[13px]">
+              <label className="flex flex-col gap-2">
                 <span className="text-[#E5DACB]">{locale === 'fr' ? 'Modèle' : 'Model'}</span>
                 <select
                   value={waProductId}
@@ -247,8 +255,8 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
                   ))}
                 </select>
               </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1">
+              <div className="grid grid-cols-2 gap-3.5">
+                <label className="flex flex-col gap-2">
                   <span className="text-[#E5DACB]">{locale === 'fr' ? 'Pointure' : 'Size'}</span>
                   <input
                     value={waSize}
@@ -256,7 +264,7 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
                     className="w-full rounded-xl bg-white/10 border border-white/20 px-3.5 py-2.5 text-[#FAF6EE]"
                   />
                 </label>
-                <label className="block space-y-1">
+                <label className="flex flex-col gap-2">
                   <span className="text-[#E5DACB]">{locale === 'fr' ? 'Pays' : 'Country'}</span>
                   <input
                     value={waCountry}
@@ -272,7 +280,7 @@ export function ConciergeView({ locale, products, settings }: ConciergeViewProps
             </div>
 
             <a
-              href={buildWhatsAppUrl(waText, settings.whatsappNumber)}
+              href={buildWhatsAppUrl(waText, whatsappNumber)}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-[#D9B24C] text-[#241913] text-[14px] font-semibold hover:bg-[#FAF6EE] transition-colors"

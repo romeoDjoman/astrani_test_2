@@ -1,5 +1,15 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile as updateFirebaseProfile,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -78,6 +88,29 @@ export async function testConnection(): Promise<boolean> {
 
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  return signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+}
+
+export async function signUpWithEmail(email: string, password: string, fullName: string) {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+  const cleanedName = fullName.trim();
+  if (cleanedName) {
+    await updateFirebaseProfile(cred.user, { displayName: cleanedName }).catch(() => {});
+  }
+  await sendEmailVerification(cred.user).catch(() => {});
+  return cred;
+}
+
+export async function resetPassword(email: string) {
+  return sendPasswordResetEmail(auth, email.trim().toLowerCase());
+}
+
+export async function resendVerificationEmail() {
+  if (!auth.currentUser) throw new Error('Not signed in');
+  return sendEmailVerification(auth.currentUser);
 }
 
 export async function signOutUser() {

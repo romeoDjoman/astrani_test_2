@@ -3,14 +3,17 @@ import {
   FileText,
   Heart,
   LogOut,
+  Mail,
   MapPin,
   Package,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   User as UserIcon,
   Check,
 } from 'lucide-react';
+import { AuthFormPanel } from './AuthFormPanel';
 import { useAuth } from '../context/AuthContext';
 import {
   createOrderReturnInDb,
@@ -64,12 +67,14 @@ export function AccountView({
     profile,
     authReady,
     favorites,
-    authError,
-    signIn,
+    resendVerification,
+    refreshUserVerification,
     signOut,
     updateProfile,
     toggleFavorite,
   } = useAuth();
+  const [verifyingMsg, setVerifyingMsg] = useState<string | null>(null);
+  const [checkingVerify, setCheckingVerify] = useState(false);
 
   const [tab, setTab] = useState<AccountTab>('profil');
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -136,55 +141,13 @@ export function AccountView({
 
   if (!user) {
     return (
-      <section className="max-w-[640px] mx-auto px-6 py-20 animate-page-reveal">
-        <div className="bg-cream-soft rounded-3xl border border-transparent p-8 sm:p-12 text-center space-y-6">
+      <section className="max-w-[520px] mx-auto px-5 sm:px-6 py-14 sm:py-20 animate-page-reveal">
+        <div className="bg-cream-soft rounded-3xl p-7 sm:p-10 space-y-6">
           <div className="w-14 h-14 mx-auto rounded-full bg-[#EFE8DC] flex items-center justify-center text-[#38251A]">
             <UserIcon className="w-6 h-6" strokeWidth={1.6} />
           </div>
-          <div className="space-y-2">
-            <h1 className="font-display text-[32px] leading-tight text-[#38251A]">
-              {locale === 'fr' ? 'Votre espace client Astrani' : 'Your Astrani Account'}
-            </h1>
-            <p className="text-[14.5px] text-[#63554A] max-w-md mx-auto leading-relaxed">
-              {locale === 'fr'
-                ? 'Connectez-vous avec Google pour suivre vos commandes, retrouver vos factures, enregistrer vos adresses et gérer vos favoris.'
-                : 'Sign in with Google to track orders, download invoices, manage addresses, and keep your wishlist synced.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => signIn()}
-            className="inline-flex items-center justify-center gap-3 px-7 py-3.5 rounded-full bg-[#38251A] text-[#FAF6EE] text-[14px] font-medium hover:bg-[#965A2B] transition-colors cursor-pointer"
-          >
-            <span>{locale === 'fr' ? 'Continuer avec Google' : 'Continue with Google'}</span>
-          </button>
-          {authError && (
-            <div
-              role="alert"
-              className="rounded-2xl border border-[#965A2B]/30 bg-[#FAF6EE] px-4 py-3 text-left text-[12.5px] leading-relaxed text-[#38251A]"
-            >
-              {authError.code === 'auth/unauthorized-domain' ? (
-                <p>
-                  {locale === 'fr'
-                    ? `Connexion Google bloquée sur ce domaine. Ajoutez « ${authError.domain} » dans Firebase Console → Authentication → Settings → Authorized domains (projet ${authError.projectId}).`
-                    : `Google sign-in is not authorized for this domain yet. Add "${authError.domain}" in Firebase Console → Authentication → Settings → Authorized domains (project ${authError.projectId}).`}
-                </p>
-              ) : authError.code === 'auth/popup-blocked' ? (
-                <p>
-                  {locale === 'fr'
-                    ? 'La fenêtre de connexion a été bloquée par le navigateur. Autorisez les pop-ups pour ce site puis réessayez.'
-                    : 'The sign-in popup was blocked by your browser. Please allow pop-ups and try again.'}
-                </p>
-              ) : (
-                <p>
-                  {locale === 'fr'
-                    ? `Impossible de vous connecter pour le moment (${authError.code}).`
-                    : `Unable to sign in right now (${authError.code}).`}
-                </p>
-              )}
-            </div>
-          )}
-          <p className="text-[12px] text-[#63554A]">
+          <AuthFormPanel locale={locale} />
+          <p className="text-[12px] text-center text-[#63554A]">
             {locale === 'fr'
               ? 'Authentification sécurisée · Données synchronisées sur tous vos appareils.'
               : 'Secure sign-in · Data synced across your devices.'}
@@ -332,6 +295,73 @@ export function AccountView({
         </button>
       </div>
 
+      {!user.emailVerified && (
+        <div className="rounded-3xl bg-[#EFE8DC] p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Mail className="w-5 h-5 text-[#965A2B] shrink-0 mt-0.5" />
+            <div className="space-y-1 text-[13.5px]">
+              <p className="font-semibold text-[#38251A]">
+                {locale === 'fr'
+                  ? 'Vérifiez votre adresse e-mail'
+                  : 'Verify your email address'}
+              </p>
+              <p className="text-[#63554A] leading-relaxed">
+                {locale === 'fr'
+                  ? `Un lien de confirmation a été envoyé à ${user.email}. Cliquez dessus puis actualisez pour synchroniser votre profil, vos favoris et vos commandes.`
+                  : `A confirmation link was sent to ${user.email}. Click it and refresh to sync your profile, wishlist, and orders.`}
+              </p>
+              {verifyingMsg && <p className="text-[#965A2B] font-medium pt-0.5">{verifyingMsg}</p>}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={checkingVerify}
+              onClick={async () => {
+                setCheckingVerify(true);
+                setVerifyingMsg(null);
+                try {
+                  const ok = await refreshUserVerification();
+                  setVerifyingMsg(
+                    ok
+                      ? locale === 'fr'
+                        ? 'Adresse e-mail confirmée !'
+                        : 'Email verified!'
+                      : locale === 'fr'
+                      ? 'Pas encore confirmée — vérifiez votre boîte mail ou les spams.'
+                      : 'Not verified yet — check your inbox or spam folder.'
+                  );
+                } finally {
+                  setCheckingVerify(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#38251A] text-[#FAF6EE] text-[12.5px] font-medium hover:bg-[#965A2B] transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingVerify ? 'animate-spin' : ''}`} />
+              <span>{locale === 'fr' ? 'J’ai vérifié' : 'I verified'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await resendVerification();
+                setVerifyingMsg(
+                  res.ok
+                    ? locale === 'fr'
+                      ? 'E-mail de vérification renvoyé.'
+                      : 'Verification email resent.'
+                    : locale === 'fr'
+                    ? 'Patientez quelques instants avant de renvoyer.'
+                    : 'Please wait a moment before resending.'
+                );
+              }}
+              className="px-4 py-2 rounded-full bg-white text-[#38251A] text-[12.5px] font-medium hover:bg-[#FAF6EE] transition-colors cursor-pointer"
+            >
+              {locale === 'fr' ? 'Renvoyer' : 'Resend'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {tabs.map((t) => {
           const Icon = t.icon;
@@ -378,7 +408,7 @@ export function AccountView({
             {locale === 'fr' ? 'Informations personnelles' : 'Personal information'}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="space-y-1.5 text-[13px]">
+            <label className="flex flex-col gap-2 text-[13px]">
               <span className="font-medium text-[#38251A]">{locale === 'fr' ? 'Prénom' : 'First name'}</span>
               <input
                 type="text"
@@ -388,7 +418,7 @@ export function AccountView({
                 className="w-full rounded-xl border border-[#38251A]/15 bg-[#FCF9F4] px-3.5 py-2.5 text-[#241913] focus:outline-none focus:border-[#965A2B]"
               />
             </label>
-            <label className="space-y-1.5 text-[13px]">
+            <label className="flex flex-col gap-2 text-[13px]">
               <span className="font-medium text-[#38251A]">{locale === 'fr' ? 'Nom' : 'Last name'}</span>
               <input
                 type="text"
@@ -399,7 +429,7 @@ export function AccountView({
             </label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="space-y-1.5 text-[13px]">
+            <label className="flex flex-col gap-2 text-[13px]">
               <span className="font-medium text-[#38251A]">Email</span>
               <input
                 type="email"
@@ -408,13 +438,13 @@ export function AccountView({
                 className="w-full rounded-xl border border-[#38251A]/10 bg-[#EFE8DC]/60 px-3.5 py-2.5 text-[#63554A]"
               />
             </label>
-            <label className="space-y-1.5 text-[13px]">
+            <label className="flex flex-col gap-2 text-[13px]">
               <span className="font-medium text-[#38251A]">{locale === 'fr' ? 'Téléphone' : 'Phone'}</span>
               <input
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+33 6 00 00 00 00"
+                placeholder="+225 07 00 00 00 00"
                 className="w-full rounded-xl border border-[#38251A]/15 bg-[#FCF9F4] px-3.5 py-2.5 text-[#241913] focus:outline-none focus:border-[#965A2B]"
               />
             </label>
@@ -775,7 +805,7 @@ export function AccountView({
                 {returnOrder.reference}
               </h3>
             </div>
-            <label className="block space-y-1.5 text-[13px]">
+            <label className="flex flex-col gap-2 text-[13px]">
               <span className="font-medium text-[#38251A]">
                 {locale === 'fr' ? 'Motif du retour ou échange' : 'Reason for return or exchange'}
               </span>

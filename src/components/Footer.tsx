@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Currency, GenderFilter, Locale, RouteView } from '../types/astrani';
 import { subscribeNewsletterInDb } from '../lib/firestoreService';
 import { Reveal } from './Reveal';
+import { BRAND_LOGO_OFFICIAL } from '../data/defaults';
 
 interface FooterProps {
   locale: Locale;
@@ -74,16 +75,28 @@ export function Footer({
             <button
               type="button"
               onClick={() => onNavigate('boutique')}
-              className="inline-block text-left hover:opacity-80 transition-opacity cursor-pointer"
+              className="inline-block text-left hover:opacity-85 transition-opacity cursor-pointer"
+              aria-label="ASTRANI Accueil"
             >
-              <span
-                translate="no"
-                className="notranslate font-display text-3xl md:text-4xl tracking-[0.25em] text-cream uppercase block leading-none"
-              >
-                ASTRANI
+              <span className="flex items-center gap-3">
+                <span className="inline-flex items-center justify-center rounded-lg bg-white p-0.5 shrink-0">
+                  <img
+                    src={BRAND_LOGO_OFFICIAL}
+                    alt=""
+                    className="h-7 md:h-8 w-auto object-contain"
+                  />
+                </span>
+                <span
+                  translate="no"
+                  className="notranslate font-display text-3xl md:text-4xl tracking-[0.25em] text-cream uppercase block leading-none"
+                >
+                  ASTRANI
+                </span>
               </span>
-              <span className="text-[9px] uppercase tracking-[0.35em] text-[#d4af37] font-medium block mt-1.5">
-                {locale === 'fr' ? "Maison de Souliers d'Exception" : 'Exceptional Footwear House'}
+              <span className="text-[9px] uppercase tracking-[0.28em] text-[#d4af37] font-medium block mt-2">
+                {locale === 'fr'
+                  ? 'Votre objectif, votre état d’esprit : Brillez.'
+                  : 'Your Goal, Your Mindset : Shine.'}
               </span>
             </button>
             <p className="text-[13px] leading-relaxed text-[#E3D8C8] max-w-sm">
@@ -92,14 +105,20 @@ export function Footer({
                 : "Exceptional genuine leather footwear and loafers handcrafted in Côte d'Ivoire — embodying Black Excellence."}
             </p>
 
-            {/* Newsletter Privilege Client -10% */}
-            <form onSubmit={handleSubscribe} className="space-y-2 pt-1 max-w-sm">
-              <label htmlFor="newsletter-email" className="text-[11px] uppercase tracking-[0.14em] text-[#D9B24C] block">
-                {locale === 'fr'
-                  ? 'Privilège Client — Recevez -10 %'
-                  : 'Client Privilege — Receive 10% Off'}
+            {/* Newsletter */}
+            <form onSubmit={handleSubscribe} className="flex flex-col gap-2.5 pt-2 max-w-sm">
+              <label
+                htmlFor="newsletter-email"
+                className="text-[11px] uppercase tracking-[0.16em] text-[#D9B24C] font-medium block"
+              >
+                {locale === 'fr' ? 'Newsletter' : 'Newsletter'}
               </label>
-              <div className="flex items-center gap-2 p-1 rounded-full bg-[#FAF6EE]/10 border border-[#FAF6EE]/18 focus-within:border-[#D9B24C] transition-colors">
+              <p className="text-[12.5px] leading-relaxed text-[#E3D8C8]/90">
+                {locale === 'fr'
+                  ? 'Recevez nos nouvelles créations, éditions limitées et récits d’atelier.'
+                  : 'Receive our new releases, limited editions, and atelier stories.'}
+              </p>
+              <div className="flex items-center gap-2 p-1 rounded-full bg-[#FAF6EE]/10 border border-[#FAF6EE]/18 focus-within:border-[#D9B24C] transition-colors mt-0.5">
                 <input
                   id="newsletter-email"
                   type="email"
@@ -123,8 +142,8 @@ export function Footer({
               {status === 'done' && (
                 <p className="text-[12px] text-[#D9B24C]">
                   {locale === 'fr'
-                    ? 'Merci ! Votre inscription est enregistrée (code ASTRANI10).'
-                    : 'Thank you! You are subscribed (code ASTRANI10).'}
+                    ? 'Merci ! Vous êtes inscrit(e) à la newsletter ASTRANI.'
+                    : 'Thank you! You are subscribed to the ASTRANI newsletter.'}
                 </p>
               )}
               {status === 'error' && (
@@ -189,15 +208,6 @@ export function Footer({
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigate('promotions')}
-                  className="editorial-link hover:text-white cursor-pointer"
-                >
-                  {locale === 'fr' ? 'Promotions' : 'Promotions'}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
                   onClick={onOpenCart}
                   className="editorial-link hover:text-white cursor-pointer"
                 >
@@ -229,15 +239,6 @@ export function Footer({
                   className="editorial-link hover:text-white cursor-pointer"
                 >
                   {locale === 'fr' ? 'Savoir-Faire & Marque' : 'Craftsmanship'}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('partenaires')}
-                  className="editorial-link hover:text-white cursor-pointer"
-                >
-                  {locale === 'fr' ? 'Nos Partenaires' : 'Our Partners'}
                 </button>
               </li>
               <li>
