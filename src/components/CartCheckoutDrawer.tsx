@@ -60,7 +60,7 @@ interface CartCheckoutDrawerProps {
   onOpenGDPR: () => void;
 }
 
-type PaymentRailId = 'stripe' | 'cinetpay';
+type PaymentRailId = 'cinetpay_card' | 'cinetpay_mobile';
 
 interface PaymentGatewayStatus {
   stripeConfigured: boolean;
@@ -77,36 +77,36 @@ const CINETPAY_OPERATORS = [
 
 const PAYMENT_OPTIONS: {
   id: PaymentRailId;
-  rail: 'Stripe' | 'CinetPay';
+  rail: 'CinetPay';
   title: { fr: string; en: string };
   subtitle: { fr: string; en: string };
   methods: string;
 }[] = [
   {
-    id: 'stripe',
-    rail: 'Stripe',
-    title: {
-      fr: 'Stripe — Paiement international',
-      en: 'Stripe — International payment',
-    },
-    subtitle: {
-      fr: 'Cartes bancaires, Apple Pay, Google Pay, SEPA (EUR / USD / GBP)',
-      en: 'Cards, Apple Pay, Google Pay, SEPA (EUR / USD / GBP)',
-    },
-    methods: 'Visa · Mastercard · Apple Pay',
-  },
-  {
-    id: 'cinetpay',
+    id: 'cinetpay_mobile',
     rail: 'CinetPay',
     title: {
-      fr: 'CinetPay — Paiement mobile',
-      en: 'CinetPay — Mobile payment',
+      fr: 'Mobile Money — CinetPay',
+      en: 'Mobile Money — CinetPay',
     },
     subtitle: {
-      fr: 'Mobile Money Côte d’Ivoire & zone UEMOA (FCFA / XOF)',
-      en: 'Mobile Money Côte d’Ivoire & WAEMU (XOF)',
+      fr: 'Côte d’Ivoire & zone UEMOA (FCFA / XOF)',
+      en: 'Côte d’Ivoire & WAEMU (XOF)',
     },
-    methods: 'Wave · Orange · MTN · Moov',
+    methods: 'Wave · Orange Money · MTN MoMo · Moov Money',
+  },
+  {
+    id: 'cinetpay_card',
+    rail: 'CinetPay',
+    title: {
+      fr: 'Carte bancaire — Visa / Mastercard',
+      en: 'Bank card — Visa / Mastercard',
+    },
+    subtitle: {
+      fr: 'Paiement international sécurisé 3D Secure via CinetPay (débité en FCFA / XOF)',
+      en: 'Secure international 3D Secure payment via CinetPay (charged in XOF)',
+    },
+    methods: 'Visa · Mastercard · 3D Secure',
   },
 ];
 
@@ -156,14 +156,15 @@ export function CartCheckoutDrawer({
   const [billCity, setBillCity] = useState('');
   const [billCountry, setBillCountry] = useState('FR');
 
-  const [paymentId, setPaymentId] = useState<PaymentRailId>('stripe');
+  const [paymentId, setPaymentId] = useState<PaymentRailId>('cinetpay_mobile');
   const [mobileOperator, setMobileOperator] = useState<string>('Wave');
   const [gatewayStatus, setGatewayStatus] = useState<PaymentGatewayStatus | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<OrderRecord | null>(null);
   const [paymentSession, setPaymentSession] = useState<{
-    provider: PaymentRailId;
+    provider: 'cinetpay';
+    method?: PaymentRailId;
     url?: string;
     sessionId?: string;
     transactionId?: string;
@@ -197,7 +198,9 @@ export function CartCheckoutDrawer({
       setZoneId(nextZoneId);
       setCountryCode(detectedCountryCode.toUpperCase());
       const nextPay: PaymentRailId =
-        nextZoneId === 'ci' || nextZoneId === 'west_africa' ? 'cinetpay' : 'stripe';
+        nextZoneId === 'ci' || nextZoneId === 'west_africa'
+          ? 'cinetpay_mobile'
+          : 'cinetpay_card';
       setPaymentId(nextPay);
       setZoneInitialized(true);
     }
@@ -346,9 +349,9 @@ export function CartCheckoutDrawer({
         : shippingAddr;
 
       const paymentMethodLabel =
-        selectedPay.id === 'cinetpay'
+        selectedPay.id === 'cinetpay_mobile'
           ? `CinetPay — ${mobileOperator}`
-          : 'Stripe — Carte internationale';
+          : 'CinetPay — Carte bancaire (Visa / Mastercard)';
 
       const orderItems = lines.map((l) => ({
         sku: l.product.sku,
@@ -388,74 +391,44 @@ export function CartCheckoutDrawer({
         items: orderItems,
       };
 
-      // 1. Initialize secure server-side payment session FIRST before recording order or clearing cart
+      // 1. Initialize secure server-side CinetPay session (Mobile Money & Visa/Mastercard)
       let nextSession: typeof paymentSession = null;
-      if (selectedPay.id === 'stripe') {
-        const res = await fetch('/api/payments/stripe/create-checkout-session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderRef: ref,
-            customerEmail: email.trim(),
-            currency: currency === 'XOF' ? 'EUR' : currency,
-            locale,
-            items: orderItems,
-            discountEur,
-            shippingEur,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.url) {
-          nextSession = {
-            provider: 'stripe',
-            url: data.url,
-            sessionId: data.sessionId,
-            verified: 'idle',
-          };
-        } else {
-          setSubmitError(
-            data.error ||
-              (locale === 'fr' ? 'Session Stripe indisponible.' : 'Stripe session unavailable.')
-          );
-          return;
-        }
+      const res = await fetch('/api/payments/cinetpay/init', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderRef: ref,
+          customerName: fullName.trim(),
+          customerEmail: email.trim(),
+          customerPhone: phone.trim(),
+          address: address.trim(),
+          city: city.trim(),
+          countryCode,
+          locale,
+          channel: selectedPay.id === 'cinetpay_card' ? 'CREDIT_CARD' : 'MOBILE_MONEY',
+          items: orderItems,
+          discountEur,
+          shippingEur,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.paymentUrl) {
+        nextSession = {
+          provider: 'cinetpay',
+          method: selectedPay.id,
+          url: data.paymentUrl,
+          transactionId: data.transactionId,
+          amountXof: data.amountXof,
+          verified: 'idle',
+        };
       } else {
-        const res = await fetch('/api/payments/cinetpay/init', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderRef: ref,
-            customerName: fullName.trim(),
-            customerEmail: email.trim(),
-            customerPhone: phone.trim(),
-            address: address.trim(),
-            city: city.trim(),
-            countryCode,
-            locale,
-            channel: 'MOBILE_MONEY',
-            items: orderItems,
-            discountEur,
-            shippingEur,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.paymentUrl) {
-          nextSession = {
-            provider: 'cinetpay',
-            url: data.paymentUrl,
-            transactionId: data.transactionId,
-            amountXof: data.amountXof,
-            verified: 'idle',
-          };
-        } else {
-          setSubmitError(
-            data.error ||
-              (locale === 'fr'
-                ? 'Session CinetPay indisponible.'
-                : 'CinetPay session unavailable.')
-          );
-          return;
-        }
+        setSubmitError(
+          data.error ||
+            (locale === 'fr'
+              ? 'Session CinetPay indisponible.'
+              : 'CinetPay session unavailable.')
+        );
+        return;
       }
 
       // 2. Persist order (Firestore when signed in, localStorage for guest checkout)
@@ -506,33 +479,7 @@ export function CartCheckoutDrawer({
     if (!paymentSession) return;
     setPaymentSession((prev) => (prev ? { ...prev, verified: 'checking' } : prev));
     try {
-      if (paymentSession.provider === 'stripe' && paymentSession.sessionId) {
-        const res = await fetch(
-          `/api/payments/stripe/verify-session?session_id=${encodeURIComponent(paymentSession.sessionId)}`
-        );
-        const data = await res.json().catch(() => ({}));
-        if (data.paid) {
-          setCreatedOrder((prev) => (prev ? { ...prev, status: 'paid' } : prev));
-          onClearCart();
-          setAppliedPromo(null);
-          setPromoInput('');
-        }
-        setPaymentSession((prev) =>
-          prev
-            ? {
-                ...prev,
-                verified: data.paid ? 'paid' : 'pending',
-                message: data.paid
-                  ? locale === 'fr'
-                    ? 'Paiement Stripe confirmé avec succès.'
-                    : 'Stripe payment confirmed.'
-                  : locale === 'fr'
-                  ? 'Paiement encore en attente de confirmation.'
-                  : 'Payment still awaiting confirmation.',
-              }
-            : prev
-        );
-      } else if (paymentSession.provider === 'cinetpay' && paymentSession.transactionId) {
+      if (paymentSession.provider === 'cinetpay' && paymentSession.transactionId) {
         const res = await fetch('/api/payments/cinetpay/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -674,13 +621,13 @@ export function CartCheckoutDrawer({
               {paymentSession?.url && (
                 <div className="rounded-2xl bg-[#EFE8DC]/70 p-4 space-y-3 text-left">
                   <p className="text-[13px] text-[#38251A] leading-relaxed">
-                    {paymentSession.provider === 'stripe'
+                    {paymentSession.method === 'cinetpay_card'
                       ? locale === 'fr'
-                        ? 'Ouvrez la page officielle Stripe dans un nouvel onglet pour régler votre commande, puis cliquez sur « Vérifier mon paiement ».'
-                        : 'Open the official Stripe Checkout page in a new tab to pay, then click “Verify my payment”.'
+                        ? `Ouvrez la page sécurisée CinetPay (${paymentSession.amountXof?.toLocaleString('fr-FR')} FCFA) dans un nouvel onglet pour régler par carte Visa / Mastercard (3D Secure), puis cliquez sur « Vérifier mon paiement ».`
+                        : `Open the secure CinetPay page (${paymentSession.amountXof?.toLocaleString('en-GB')} XOF) in a new tab to pay by Visa / Mastercard (3D Secure), then click “Verify my payment”.`
                       : locale === 'fr'
                       ? `Ouvrez la page sécurisée CinetPay (${paymentSession.amountXof?.toLocaleString('fr-FR')} FCFA) dans un nouvel onglet pour saisir vos infos Mobile Money, puis cliquez sur « Vérifier mon paiement ».`
-                      : `Open the secure CinetPay page (${paymentSession.amountXof?.toLocaleString('en-GB')} XOF) in a new tab to pay, then click “Verify my payment”.`}
+                      : `Open the secure CinetPay page (${paymentSession.amountXof?.toLocaleString('en-GB')} XOF) in a new tab to pay with Mobile Money, then click “Verify my payment”.`}
                   </p>
                   <div className="flex flex-col gap-2">
                     <a
@@ -691,10 +638,10 @@ export function CartCheckoutDrawer({
                     >
                       <Lock className="w-4 h-4" />
                       <span>
-                        {paymentSession.provider === 'stripe'
+                        {paymentSession.method === 'cinetpay_card'
                           ? locale === 'fr'
-                            ? 'Payer via Stripe'
-                            : 'Pay with Stripe'
+                            ? 'Payer par carte via CinetPay'
+                            : 'Pay by card via CinetPay'
                           : locale === 'fr'
                           ? 'Payer via CinetPay'
                           : 'Pay with CinetPay'}
@@ -922,7 +869,9 @@ export function CartCheckoutDrawer({
                       const nextCurrency = currencyForZone(next, firstCode);
                       onCurrencyChange?.(nextCurrency);
                       setPaymentId(
-                        next === 'ci' || next === 'west_africa' ? 'cinetpay' : 'stripe'
+                        next === 'ci' || next === 'west_africa'
+                          ? 'cinetpay_mobile'
+                          : 'cinetpay_card'
                       );
                     }}
                     className="w-full rounded-xl border border-[#38251A]/15 bg-white px-3.5 py-2.5 text-[13px]"
@@ -1035,10 +984,7 @@ export function CartCheckoutDrawer({
                 <div className="grid grid-cols-1 gap-2.5">
                   {PAYMENT_OPTIONS.map((opt) => {
                     const active = paymentId === opt.id;
-                    const configured =
-                      opt.id === 'stripe'
-                        ? gatewayStatus?.stripeConfigured
-                        : gatewayStatus?.cinetpayConfigured;
+                    const configured = Boolean(gatewayStatus?.cinetpayConfigured);
                     return (
                       <div
                         key={opt.id}
@@ -1059,7 +1005,7 @@ export function CartCheckoutDrawer({
                           <div className="flex-1 min-w-0 space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-2 text-[13.5px] font-medium text-[#38251A]">
-                                {opt.id === 'stripe' ? (
+                                {opt.id === 'cinetpay_card' ? (
                                   <CreditCard className="w-4 h-4 text-[#965A2B]" />
                                 ) : (
                                   <Smartphone className="w-4 h-4 text-[#965A2B]" />
@@ -1077,7 +1023,7 @@ export function CartCheckoutDrawer({
                           </div>
                         </label>
 
-                        {opt.id === 'cinetpay' && active && (
+                        {opt.id === 'cinetpay_mobile' && active && (
                           <div className="px-4 pb-3.5 pt-1 pl-11 space-y-2">
                             <p className="text-[11px] uppercase tracking-[0.12em] text-[#63554A]">
                               {locale === 'fr' ? 'Opérateur préféré' : 'Preferred mobile wallet'}
@@ -1102,6 +1048,20 @@ export function CartCheckoutDrawer({
                               {locale === 'fr'
                                 ? 'Vous saisirez vos informations de paiement Mobile Money sur la page sécurisée CinetPay à l’étape suivante.'
                                 : 'You will enter your Mobile Money payment details on the secure CinetPay page in the next step.'}
+                            </p>
+                          </div>
+                        )}
+
+                        {opt.id === 'cinetpay_card' && active && (
+                          <div className="px-4 pb-3.5 pt-1 pl-11">
+                            <p className="text-[11.5px] text-[#63554A] leading-relaxed">
+                              {locale === 'fr'
+                                ? `Choisissez « Carte bancaire » (Visa / Mastercard) sur la page sécurisée CinetPay. Le montant est converti automatiquement en FCFA (${(
+                                    Math.max(100, Math.round((totalEur * 655.957) / 5) * 5)
+                                  ).toLocaleString('fr-FR')} FCFA) et débité dans la devise de votre carte par votre banque.`
+                                : `Select “Bank card” (Visa / Mastercard) on the secure CinetPay page. The amount is automatically converted to XOF (${(
+                                    Math.max(100, Math.round((totalEur * 655.957) / 5) * 5)
+                                  ).toLocaleString('en-GB')} XOF) and billed in your card currency by your bank.`}
                             </p>
                           </div>
                         )}

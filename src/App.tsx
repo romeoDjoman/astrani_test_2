@@ -167,15 +167,15 @@ export function App() {
     if (dbSettings.status === 'fulfilled' && dbSettings.value) {
       const remoteSettings = dbSettings.value;
       const sanitizedPartners = (remoteSettings.partners || []).map((partner) =>
-        /j[eè]ko/i.test(partner.name)
+        /j[eè]ko|cinetpay\s*&\s*stripe/i.test(partner.name)
           ? {
               ...partner,
-              name: 'CinetPay & Stripe',
+              name: 'CinetPay',
               role: {
-                fr: 'Paiement mobile (Wave, Orange, MTN, Moov) & paiements internationaux',
-                en: 'Mobile Money (Wave, Orange, MTN, Moov) & international payments',
+                fr: 'Mobile Money (Wave, Orange, MTN, Moov) & cartes bancaires Visa / Mastercard (3D Secure)',
+                en: 'Mobile Money (Wave, Orange, MTN, Moov) & Visa / Mastercard bank cards (3D Secure)',
               },
-              location: 'Abidjan · Paris',
+              location: 'Abidjan · International',
             }
           : partner
       );

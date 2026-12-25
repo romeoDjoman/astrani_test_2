@@ -2207,41 +2207,7 @@ export function BackOfficeView({
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="text-[11px] uppercase tracking-[0.16em] text-[#965A2B] font-semibold">
-                            Paiements internationaux
-                          </p>
-                          <h3 className="font-display text-[24px] text-[#38251A]">Stripe</h3>
-                        </div>
-                        <span
-                          className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
-                            gatewayStatus?.stripeConfigured
-                              ? 'bg-emerald-100 text-emerald-900'
-                              : 'bg-[#EFE8DC] text-[#965A2B]'
-                          }`}
-                        >
-                          {gatewayStatus?.stripeConfigured
-                            ? gatewayStatus.stripeMode === 'live'
-                              ? 'Connecté · Live'
-                              : 'Connecté · Test'
-                            : 'Clés requises'}
-                        </span>
-                      </div>
-                      <p className="text-[#63554A]">
-                        Visa, Mastercard, Apple Pay, Google Pay &amp; SEPA (EUR / USD / GBP).
-                      </p>
-                      <div className="rounded-2xl bg-[#FAF6EE] p-3.5 space-y-1 text-[12px] text-[#38251A]">
-                        <p className="font-mono">STRIPE_SECRET_KEY</p>
-                        <p className="font-mono">STRIPE_WEBHOOK_SECRET</p>
-                        <p className="text-[#63554A] pt-1">
-                          Webhook : <span className="font-mono">/api/payments/stripe/webhook</span>
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="bg-cream-soft rounded-3xl border border-transparent p-6 space-y-3 text-[13px]">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-[11px] uppercase tracking-[0.16em] text-[#965A2B] font-semibold">
-                            Paiement mobile (CI / UEMOA)
+                            Passerelle principale · CI &amp; International
                           </p>
                           <h3 className="font-display text-[24px] text-[#38251A]">CinetPay</h3>
                         </div>
@@ -2260,7 +2226,7 @@ export function BackOfficeView({
                         </span>
                       </div>
                       <p className="text-[#63554A]">
-                        Wave, Orange Money, MTN MoMo &amp; Moov Money (FCFA / XOF).
+                        Mobile Money (Wave, Orange Money, MTN MoMo, Moov Money) &amp; cartes bancaires internationales (Visa, Mastercard, 3D Secure).
                       </p>
                       <div className="rounded-2xl bg-[#FAF6EE] p-3.5 space-y-1 text-[12px] text-[#38251A]">
                         <p className="font-mono">CINETPAY_API_KEY</p>
@@ -2268,6 +2234,40 @@ export function BackOfficeView({
                         <p className="font-mono">CINETPAY_WEBHOOK_SECRET</p>
                         <p className="text-[#63554A] pt-1">
                           Webhook : <span className="font-mono">/api/payments/cinetpay/notify</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="bg-cream-soft rounded-3xl border border-transparent p-6 space-y-3 text-[13px] opacity-80">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.16em] text-[#965A2B] font-semibold">
+                            Optionnel · Entité hors Côte d’Ivoire uniquement
+                          </p>
+                          <h3 className="font-display text-[24px] text-[#38251A]">Stripe</h3>
+                        </div>
+                        <span
+                          className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
+                            gatewayStatus?.stripeConfigured
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : 'bg-[#EFE8DC] text-[#63554A]'
+                          }`}
+                        >
+                          {gatewayStatus?.stripeConfigured
+                            ? gatewayStatus.stripeMode === 'live'
+                              ? 'Connecté · Live'
+                              : 'Connecté · Test'
+                            : 'Désactivé'}
+                        </span>
+                      </div>
+                      <p className="text-[#63554A]">
+                        Désactivé au profit de CinetPay pour une société immatriculée en Côte d’Ivoire. Peut être réactivé ultérieurement si une filiale européenne ou américaine est créée.
+                      </p>
+                      <div className="rounded-2xl bg-[#FAF6EE] p-3.5 space-y-1 text-[12px] text-[#38251A]">
+                        <p className="font-mono">STRIPE_SECRET_KEY</p>
+                        <p className="font-mono">STRIPE_WEBHOOK_SECRET</p>
+                        <p className="text-[#63554A] pt-1">
+                          Webhook : <span className="font-mono">/api/payments/stripe/webhook</span>
                         </p>
                       </div>
                     </div>

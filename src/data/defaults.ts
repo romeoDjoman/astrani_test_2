@@ -186,12 +186,12 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     },
     {
       id: 'p-3',
-      name: 'CinetPay & Stripe',
+      name: 'CinetPay',
       role: {
-        fr: 'Paiement mobile (Wave, Orange, MTN, Moov) & paiements internationaux',
-        en: 'Mobile Money (Wave, Orange, MTN, Moov) & international payments',
+        fr: 'Mobile Money (Wave, Orange, MTN, Moov) & cartes bancaires Visa / Mastercard (3D Secure)',
+        en: 'Mobile Money (Wave, Orange, MTN, Moov) & Visa / Mastercard bank cards (3D Secure)',
       },
-      location: 'Abidjan · Paris',
+      location: 'Abidjan · International',
     },
     {
       id: 'p-4',
